@@ -10,11 +10,14 @@ from app.auth.schemas import (
     MemberDeleteResponse,
     MemberFeaturesUpdate,
     MemberAccessUpdate,
+    MemberPasswordReset,
     MemberPermissionsUpdate,
     MemberTemplateUpdate,
     MemberTypeUpdate,
+    MessageResponse,
     UserPublic,
 )
+from app.auth.security import hash_password
 from app.cv_templates.assignment import assign_cv_template
 from app.database import get_db
 from app.resume.store import delete_all_user_files
@@ -185,6 +188,31 @@ async def update_member_assignment(
         change = {"$unset": {"assigned_team_member_id": ""}, "$set": {"updated_at": datetime.now(UTC)}}
     await db.users.update_one({"_id": doc["_id"]}, change)
     return UserPublic(**public_user(await db.users.find_one({"_id": doc["_id"]})))
+
+
+@router.post("/members/{member_id}/password", response_model=MessageResponse)
+async def set_member_password(
+    member_id: str,
+    body: MemberPasswordReset,
+    owner: dict = Depends(get_owner_user),
+) -> MessageResponse:
+    """Owner sets a new password for a member (there's no self-service "forgot password" yet)."""
+    if not ObjectId.is_valid(member_id):
+        raise HTTPException(status_code=400, detail="Invalid member id.")
+    db = get_db()
+    doc = await db.users.find_one({"_id": ObjectId(member_id)})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Member not found.")
+    if user_is_owner(doc) or doc["_id"] == owner["_id"]:
+        raise HTTPException(status_code=400, detail="Change the owner password from your own Profile page.")
+    change: dict = {"$set": {"password_hash": hash_password(body.new_password), "updated_at": datetime.now(UTC)}}
+    if body.sign_out_everywhere:
+        change["$set"]["sessions"] = []
+        change["$unset"] = {"session": ""}
+    await db.users.update_one({"_id": doc["_id"]}, change)
+    email = doc.get("email") or "The member"
+    suffix = " and was signed out everywhere" if body.sign_out_everywhere else ""
+    return MessageResponse(message=f"{email}'s password was updated{suffix}.")
 
 
 @router.patch("/members/{member_id}/template", response_model=UserPublic)

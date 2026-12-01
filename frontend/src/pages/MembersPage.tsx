@@ -9,7 +9,9 @@ import {
   Group,
   List,
   Modal,
+  Checkbox,
   Paper,
+  PasswordInput,
   SegmentedControl,
   Select,
   Stack,
@@ -21,7 +23,7 @@ import {
   Tooltip,
 } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
-import { IconAlertTriangle, IconRefresh, IconTrash, IconUsers } from "@tabler/icons-react";
+import { IconAlertTriangle, IconKey, IconRefresh, IconTrash, IconUsers } from "@tabler/icons-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -114,6 +116,11 @@ export default function MembersPage() {
   const [removing, setRemoving] = useState<User | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [removeBusy, setRemoveBusy] = useState(false);
+  const [pwMember, setPwMember] = useState<User | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [signOutEverywhere, setSignOutEverywhere] = useState(true);
+  const [pwBusy, setPwBusy] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -262,6 +269,40 @@ export default function MembersPage() {
     }
   };
 
+  const openPassword = (member: User) => {
+    setNewPassword("");
+    setConfirmPassword("");
+    setSignOutEverywhere(true);
+    setPwMember(member);
+  };
+
+  const pwError =
+    newPassword.length > 0 && newPassword.length < 8
+      ? "At least 8 characters"
+      : newPassword.length > 128
+        ? "At most 128 characters"
+        : null;
+  const confirmError = confirmPassword.length > 0 && confirmPassword !== newPassword ? "Passwords don't match" : null;
+  const canSavePassword = newPassword.length >= 8 && newPassword.length <= 128 && confirmPassword === newPassword;
+
+  const savePassword = async () => {
+    if (!pwMember || !canSavePassword) return;
+    setPwBusy(true);
+    try {
+      const r = await adminApi.setMemberPassword(pwMember.id, newPassword, signOutEverywhere);
+      notifications.show({ title: "Password set", message: r.message, color: "teal" });
+      setPwMember(null);
+    } catch (e) {
+      notifications.show({
+        title: "Could not set password",
+        message: e instanceof Error ? e.message : "Try again.",
+        color: "red",
+      });
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
   const openRemove = (member: User) => {
     setConfirmText("");
     setRemoving(member);
@@ -389,7 +430,7 @@ export default function MembersPage() {
                     </Tooltip>
                   </Table.Th>
                   <Table.Th>Applications</Table.Th>
-                  <Table.Th w={48} />
+                  <Table.Th w={84} />
                 </Table.Tr>
               </Table.Thead>
               <Table.Tbody>
@@ -561,17 +602,30 @@ export default function MembersPage() {
                     </Table.Td>
                     <Table.Td>
                       {member.role === "owner" ? null : (
-                        <Tooltip label="Remove member" withArrow>
-                          <ActionIcon
-                            variant="subtle"
-                            color="red"
-                            aria-label={`Remove ${member.email}`}
-                            disabled={updatingId === member.id}
-                            onClick={() => openRemove(member)}
-                          >
-                            <IconTrash size={16} />
-                          </ActionIcon>
-                        </Tooltip>
+                        <Group gap={4} wrap="nowrap">
+                          <Tooltip label="Set password" withArrow>
+                            <ActionIcon
+                              variant="subtle"
+                              color="teal"
+                              aria-label={`Set password for ${member.email}`}
+                              disabled={updatingId === member.id}
+                              onClick={() => openPassword(member)}
+                            >
+                              <IconKey size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                          <Tooltip label="Remove member" withArrow>
+                            <ActionIcon
+                              variant="subtle"
+                              color="red"
+                              aria-label={`Remove ${member.email}`}
+                              disabled={updatingId === member.id}
+                              onClick={() => openRemove(member)}
+                            >
+                              <IconTrash size={16} />
+                            </ActionIcon>
+                          </Tooltip>
+                        </Group>
                       )}
                     </Table.Td>
                   </Table.Tr>
@@ -590,6 +644,62 @@ export default function MembersPage() {
           </Box>
         </Paper>
       </Stack>
+
+      <Modal
+        opened={pwMember != null}
+        onClose={() => !pwBusy && setPwMember(null)}
+        title="Set member password"
+        size="md"
+      >
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void savePassword();
+          }}
+        >
+          <Stack gap="md">
+            <Text size="sm">
+              Set a new password for <b>{pwMember?.name || pwMember?.email}</b>
+              {pwMember?.name ? <> ({pwMember.email})</> : null}. Share it with them privately — they can change it
+              later from their Profile page.
+            </Text>
+            <PasswordInput
+              label="New password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.currentTarget.value)}
+              error={pwError}
+              autoComplete="new-password"
+              data-autofocus
+            />
+            <PasswordInput
+              label="Confirm new password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.currentTarget.value)}
+              error={confirmError}
+              autoComplete="new-password"
+            />
+            <Checkbox
+              label="Sign them out of every browser and the extension"
+              checked={signOutEverywhere}
+              onChange={(e) => setSignOutEverywhere(e.currentTarget.checked)}
+            />
+            <Group justify="flex-end">
+              <Button variant="default" onClick={() => setPwMember(null)} disabled={pwBusy}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                color="teal"
+                leftSection={<IconKey size={16} />}
+                loading={pwBusy}
+                disabled={!canSavePassword}
+              >
+                Set password
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      </Modal>
 
       <Modal
         opened={removing != null}

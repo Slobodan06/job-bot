@@ -66,6 +66,12 @@ class MemberDeleteResponse(BaseModel):
     files_deleted: int = 0
 
 
+class MemberPasswordReset(BaseModel):
+    new_password: str = Field(min_length=8, max_length=128)
+    # Ends every signed-in session of the member so the old password can't keep working.
+    sign_out_everywhere: bool = True
+
+
 class MemberTemplateUpdate(BaseModel):
     template_key: str | None = Field(default=None, max_length=64)
 

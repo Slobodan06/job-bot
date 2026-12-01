@@ -638,6 +638,12 @@ export const adminApi = {
       { method: "DELETE" },
     );
   },
+  setMemberPassword(memberId: string, newPassword: string, signOutEverywhere = true) {
+    return apiFetch<{ message: string }>(`/api/admin/members/${memberId}/password`, {
+      method: "POST",
+      body: JSON.stringify({ new_password: newPassword, sign_out_everywhere: signOutEverywhere }),
+    });
+  },
   setMemberType(memberId: string, memberType: MemberType) {
     return apiFetch<User>(`/api/admin/members/${memberId}/type`, {
       method: "PATCH",
