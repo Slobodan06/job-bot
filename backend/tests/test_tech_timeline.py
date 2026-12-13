@@ -42,8 +42,33 @@ class TechMentionTests(unittest.TestCase):
         # .NET Framework 4.8 and Java 8 existed in 2018.
         self.assertEqual([], anachronistic_mentions("Maintained .NET 4.8 and Java 8 services.", 2018))
 
+    def test_langchain_never_lands_in_a_2013_2015_role(self) -> None:
+        _start, end = role_year_span("Jan 2013 - Dec 2015", today=TODAY)
+        stale = anachronistic_mentions("Built RAG chatbots with LangChain, FastAPI and React.", end)
+        self.assertEqual({"LangChain", "FastAPI"}, {m.name for m in stale})  # React (2013) existed
+        roles = [_role("OldCo", "2013 - 2015")]
+        kept = drop_anachronistic_bullets(
+            roles, [["Built REST APIs with Flask and Django.", "Shipped LangChain agents to production."]]
+        )
+        self.assertEqual([["Built REST APIs with Flask and Django."]], kept)
+
+    def test_mainstream_stacks_are_dated(self) -> None:
+        names = {
+            m.name
+            for m in anachronistic_mentions(
+                "Built GraphQL APIs on Node.js with Express.js, NestJS, Redux and Apache Spark jobs.", 2008
+            )
+        }
+        self.assertEqual({"GraphQL", "Node.js", "Express.js", "NestJS", "Redux", "Apache Spark"}, names)
+        self.assertEqual([], anachronistic_mentions("Built Django and Flask services on Redis.", 2012))
+        # Specific variants win over the generic name.
+        self.assertEqual({"MongoDB Atlas"}, {m.name for m in find_tech_mentions("Moved data to MongoDB Atlas.")})
+
     def test_everyday_words_are_not_technologies(self) -> None:
-        text = "Took the helm to react quickly to incidents, the bedrock of a swift on-call rotation."
+        text = (
+            "Took the helm to react quickly to incidents, the bedrock of a swift on-call rotation. "
+            "Go-to person who could express ideas, spark interest and bootstrap a node in the hive."
+        )
         self.assertEqual([], find_tech_mentions(text))
 
     def test_unavailable_technologies_prompt_hint(self) -> None:

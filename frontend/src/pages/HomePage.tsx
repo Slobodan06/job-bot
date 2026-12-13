@@ -116,6 +116,15 @@ export default function HomePage() {
     }
   }, [remoteNonFederalOnly]);
   const [jobFilterBlock, setJobFilterBlock] = useState<JobFilterBlock | null>(null);
+  // Tailored-resume downloads for the job currently pasted. Keyed on the posting text
+  // (whitespace-insensitive), so pasting a different job starts again from zero.
+  const jobKey = useMemo(() => jobDescription.replace(/\s+/g, " ").trim(), [jobDescription]);
+  const [downloads, setDownloads] = useState<{ job: string; count: number }>({ job: "", count: 0 });
+  const downloadCount = jobKey && downloads.job === jobKey ? downloads.count : 0;
+  const countDownload = useCallback(() => {
+    if (!jobKey) return;
+    setDownloads((prev) => ({ job: jobKey, count: prev.job === jobKey ? prev.count + 1 : 1 }));
+  }, [jobKey]);
   const [loading, setLoading] = useState(false);
   const tailorAbortRef = useRef<AbortController | null>(null);
   const [coverLetterLoading, setCoverLetterLoading] = useState(false);
@@ -347,14 +356,25 @@ export default function HomePage() {
     return { parts, segments };
   }, [result?.tailored_skills]);
 
+  const downloadCountBadge = (
+    <Tooltip label="Tailored resumes downloaded for the job pasted now. Resets when you paste another job." withArrow multiline w={240}>
+      <Badge color={downloadCount ? "teal" : "gray"} variant="light" size="sm" leftSection={<IconDownload size={12} />}>
+        {downloadCount} downloaded for this job
+      </Badge>
+    </Tooltip>
+  );
+
   const docxExportPanel =
     result && result.export_mode === "fresh_pdf" && (tailoredPdfUrl || tailoredDocxUrl) ? (
       <Paper withBorder radius="md" p="md" bg="dark.7">
         <Stack gap="sm">
           <Stack gap={4}>
-            <Text fw={600} size="sm">
-              Your tailored resume
-            </Text>
+            <Group justify="space-between" gap="xs">
+              <Text fw={600} size="sm">
+                Your tailored resume
+              </Text>
+              {downloadCountBadge}
+            </Group>
             <Text size="xs" c="dimmed" maw={520}>
               Built with your selected smart CV template
               {result.template_label ? `: ${result.template_label}` : ""}. Sections are mapped to the correct
@@ -367,6 +387,7 @@ export default function HomePage() {
                 component="a"
                 href={tailoredPdfUrl}
                 download={result.pdf_download_filename || "resume-tailored.pdf"}
+                onClick={countDownload}
                 leftSection={<IconDownload size={18} />}
                 variant="filled"
                 color="teal"
@@ -380,6 +401,7 @@ export default function HomePage() {
                 component="a"
                 href={tailoredDocxUrl}
                 download={result.download_filename || "resume-tailored.docx"}
+                onClick={countDownload}
                 leftSection={<IconDownload size={18} />}
                 variant="light"
                 color="teal"
@@ -395,9 +417,12 @@ export default function HomePage() {
       <Paper withBorder radius="md" p="md" bg="dark.7">
         <Stack gap="sm">
           <Stack gap={4}>
-            <Text fw={600} size="sm">
-              Your tailored resume
-            </Text>
+            <Group justify="space-between" gap="xs">
+              <Text fw={600} size="sm">
+                Your tailored resume
+              </Text>
+              {downloadCountBadge}
+            </Group>
             <Text size="xs" c="dimmed" maw={520}>
               Built from your uploaded .docx template. Text is updated in place so fonts, spacing, and layout stay the same.
             </Text>
@@ -407,6 +432,7 @@ export default function HomePage() {
               component="a"
               href={tailoredDocxUrl}
               download={result.download_filename || "resume-tailored.docx"}
+              onClick={countDownload}
               leftSection={<IconDownload size={18} />}
               variant="filled"
               color="teal"
@@ -419,6 +445,7 @@ export default function HomePage() {
                 component="a"
                 href={tailoredPdfUrl}
                 download={result.pdf_download_filename || "resume-tailored.pdf"}
+                onClick={countDownload}
                 leftSection={<IconDownload size={18} />}
                 variant="light"
                 color="teal"
@@ -579,7 +606,12 @@ export default function HomePage() {
         )}
 
         <Textarea
-          label="Job description"
+          label={
+            <Group gap="xs" component="span" style={{ display: "inline-flex" }}>
+              Job description
+              {jobKey ? downloadCountBadge : null}
+            </Group>
+          }
           description="Paste the full posting — richer text yields better results."
           placeholder="Responsibilities, requirements, tools, seniority…"
           value={jobDescription}
